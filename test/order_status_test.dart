@@ -93,7 +93,10 @@ void main() {
     expect(find.text('Pending (1)'), findsOneWidget);
     expect(find.text('Received (0)'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Received'));
+    final receiveButton = find.widgetWithText(FilledButton, 'Received');
+    await tester.ensureVisible(receiveButton);
+    await tester.pumpAndSettle();
+    await tester.tap(receiveButton);
     await tester.pumpAndSettle();
 
     expect(saved?.orderState, 'received');
@@ -116,7 +119,10 @@ void main() {
       },
     );
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Return'));
+    final returnButton = find.widgetWithText(OutlinedButton, 'Return');
+    await tester.ensureVisible(returnButton);
+    await tester.pumpAndSettle();
+    await tester.tap(returnButton);
     await tester.pumpAndSettle();
 
     expect(saved?.orderState, 'returned');

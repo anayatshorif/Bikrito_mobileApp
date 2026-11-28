@@ -56,7 +56,10 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Copy for Courier'));
+    final copyButton = find.text('Copy for Courier');
+    await tester.ensureVisible(copyButton);
+    await tester.pumpAndSettle();
+    await tester.tap(copyButton);
     await tester.pumpAndSettle();
 
     expect(find.text('Invoice'), findsNothing);

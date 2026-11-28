@@ -10,6 +10,7 @@ import '../models/sale_record.dart';
 import '../models/shop_product.dart';
 import '../models/shop_profile.dart';
 import '../widgets/bikrito_bottom_navigation.dart';
+import '../widgets/sale_filters.dart';
 
 const _saleRed = Color(0xFFD83B3B);
 const _saleInk = Color(0xFF252525);
@@ -1238,6 +1239,9 @@ class SalesReportsScreen extends StatefulWidget {
 
 class _SalesReportsScreenState extends State<SalesReportsScreen> {
   late List<SaleRecord> _sales;
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+  DateFilter _dateFilter = const DateFilter();
 
   @override
   void initState() {
@@ -1245,7 +1249,18 @@ class _SalesReportsScreenState extends State<SalesReportsScreen> {
     _sales = List<SaleRecord>.from(widget.sales);
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   String t(String en, String bn) => widget.t(en, bn);
+
+  /// Sales matching the current search text and date filter. Totals are
+  /// computed from this list so they always describe what is on screen.
+  List<SaleRecord> get _filteredSales =>
+      applySaleFilters(_sales, query: _searchQuery, filter: _dateFilter);
 
   Future<void> _editSale(SaleRecord sale) async {
     final updatedSale = await widget.onEditSale(sale);
@@ -1258,11 +1273,12 @@ class _SalesReportsScreenState extends State<SalesReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final total = _sales.fold<double>(
+    final filtered = _filteredSales;
+    final total = filtered.fold<double>(
       0,
       (sum, sale) => sum + sale.earnedRevenue,
     );
-    final remaining = _sales
+    final remaining = filtered
         .where((sale) => sale.paymentMethod == 'remaining')
         .fold<double>(0, (sum, sale) => sum + remainingSaleDue(sale));
     return Scaffold(
@@ -1282,75 +1298,111 @@ class _SalesReportsScreenState extends State<SalesReportsScreen> {
         t: t,
         onPressed: widget.onNewSale,
       ),
-      body: _sales.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.receipt_long_rounded,
-                    size: 48,
-                    color: _saleRed,
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    t('No sales yet', 'এখনও কোনো বিক্রি নেই'),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: _saleInk,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    t(
-                      'Saved sales will appear here.',
-                      'সংরক্ষিত বিক্রি এখানে দেখা যাবে।',
-                    ),
-                    style: const TextStyle(color: _saleMuted),
-                  ),
-                ],
-              ),
-            )
-          : ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _SummaryCard(
-                        label: t('Sales total', 'মোট বিক্রি'),
-                        value: total,
-                        icon: Icons.trending_up_rounded,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _SummaryCard(
-                        label: t('Remaining', 'বাকি'),
-                        value: remaining,
-                        icon: Icons.hourglass_bottom_rounded,
-                        highlight: true,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  t(
-                    'All sales  ·  ${_sales.length}',
-                    'সব বিক্রি  ·  ${_sales.length}',
-                  ),
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: _saleInk,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ..._sales.map((sale) => _saleCard(context, sale)),
-              ],
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: SaleSearchFilterBar(
+              controller: _searchController,
+              filter: _dateFilter,
+              t: t,
+              onQueryChanged: (value) => setState(() => _searchQuery = value),
+              onFilterChanged: (value) => setState(() => _dateFilter = value),
             ),
+          ),
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.receipt_long_rounded,
+                            size: 48,
+                            color: _saleRed,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            _sales.isEmpty
+                                ? t('No sales yet', 'এখনও কোনো বিক্রি নেই')
+                                : t(
+                                    'No matching sales',
+                                    'কোনো বিক্রি পাওয়া যায়নি',
+                                  ),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: _saleInk,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            _sales.isEmpty
+                                ? t(
+                                    'Saved sales will appear here.',
+                                    'সংরক্ষিত বিক্রি এখানে দেখা যাবে।',
+                                  )
+                                : t(
+                                    'Try a different search or date range.',
+                                    'অন্য কিছু খুঁজুন বা তারিখ বদলান।',
+                                  ),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: _saleMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _SummaryCard(
+                              label: t('Sales total', 'মোট বিক্রি'),
+                              value: total,
+                              icon: Icons.trending_up_rounded,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _SummaryCard(
+                              label: t('Remaining', 'বাকি'),
+                              value: remaining,
+                              icon: Icons.hourglass_bottom_rounded,
+                              highlight: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        filtered.length == _sales.length
+                            ? t(
+                                'All sales  ·  ${filtered.length}',
+                                'সব বিক্রি  ·  ${filtered.length}',
+                              )
+                            : t(
+                                'Sales  ·  ${filtered.length} of ${_sales.length}',
+                                'বিক্রি  ·  ${_sales.length}-এর মধ্যে ${filtered.length}',
+                              ),
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: _saleInk,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ...filtered.map((sale) => _saleCard(context, sale)),
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
   }
 

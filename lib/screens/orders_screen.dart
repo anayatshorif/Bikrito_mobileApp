@@ -5,6 +5,7 @@ import '../models/sale_record.dart';
 import '../models/shop_profile.dart';
 import '../orders/courier_details.dart';
 import '../widgets/bikrito_bottom_navigation.dart';
+import '../widgets/sale_filters.dart';
 import '../bills/whatsapp_bill.dart' show paymentLabel;
 
 const _ordersRed = Color(0xFFD83B3B);
@@ -43,6 +44,9 @@ class OrdersScreen extends StatefulWidget {
 class _OrdersScreenState extends State<OrdersScreen> {
   late List<SaleRecord> _orders;
   final Set<int> _updatingIds = {};
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+  DateFilter _dateFilter = const DateFilter();
 
   @override
   void initState() {
@@ -50,10 +54,21 @@ class _OrdersScreenState extends State<OrdersScreen> {
     _orders = List<SaleRecord>.from(widget.orders);
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   String t(String en, String bn) => widget.t(en, bn);
 
+  /// Orders matching the current search text and date filter, before the
+  /// per-tab status split.
+  List<SaleRecord> get _filteredOrders =>
+      applySaleFilters(_orders, query: _searchQuery, filter: _dateFilter);
+
   List<SaleRecord> _withState(String state) =>
-      _orders.where((order) => order.orderState == state).toList();
+      _filteredOrders.where((order) => order.orderState == state).toList();
 
   Future<void> _createOrder() async {
     final order = await widget.onNewOrder();
@@ -143,6 +158,20 @@ class _OrdersScreenState extends State<OrdersScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: SaleSearchFilterBar(
+                controller: _searchController,
+                filter: _dateFilter,
+                t: t,
+                hintText: t(
+                  'Search orders by buyer, phone, or item',
+                  'ক্রেতা, ফোন বা পণ্য দিয়ে অর্ডার খুঁজুন',
+                ),
+                onQueryChanged: (value) => setState(() => _searchQuery = value),
+                onFilterChanged: (value) => setState(() => _dateFilter = value),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
               child: SizedBox(
                 width: double.infinity,
                 height: 50,
@@ -159,22 +188,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 children: [
                   _ordersTab(
                     orders: pending,
-                    emptyLabel: t(
-                      'No pending orders',
-                      'কোনো অপেক্ষমাণ অর্ডার নেই',
-                    ),
+                    emptyLabel: _searchQuery.trim().isEmpty
+                        ? t('No pending orders', 'কোনো অপেক্ষমাণ অর্ডার নেই')
+                        : t('No matching orders', 'কোনো অর্ডার পাওয়া যায়নি'),
                     showActions: true,
                   ),
                   _ordersTab(
                     orders: received,
-                    emptyLabel: t(
-                      'No received orders',
-                      'কোনো গৃহীত অর্ডার নেই',
-                    ),
+                    emptyLabel: _searchQuery.trim().isEmpty
+                        ? t('No received orders', 'কোনো গৃহীত অর্ডার নেই')
+                        : t('No matching orders', 'কোনো অর্ডার পাওয়া যায়নি'),
                   ),
                   _ordersTab(
                     orders: returned,
-                    emptyLabel: t('No returned orders', 'কোনো ফেরত অর্ডার নেই'),
+                    emptyLabel: _searchQuery.trim().isEmpty
+                        ? t('No returned orders', 'কোনো ফেরত অর্ডার নেই')
+                        : t('No matching orders', 'কোনো অর্ডার পাওয়া যায়নি'),
                   ),
                 ],
               ),

@@ -155,90 +155,87 @@ class SaleSearchFilterBar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => Row(
     children: [
-      TextField(
-        key: const ValueKey('sale-search-field'),
-        controller: controller,
-        onChanged: onQueryChanged,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText:
-              hintText ??
-              t('Search by name, phone, or item', 'নাম, ফোন বা পণ্য খুঁজুন'),
-          prefixIcon: const Icon(Icons.search_rounded),
-          suffixIcon: controller.text.isEmpty
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  tooltip: t('Clear search', 'অনুসন্ধান মুছুন'),
-                  onPressed: () {
-                    controller.clear();
-                    onQueryChanged('');
-                  },
-                ),
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(vertical: 4),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(13),
-            borderSide: const BorderSide(color: Color(0xFFECEAE7)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(13),
-            borderSide: const BorderSide(color: Color(0xFFECEAE7)),
+      Expanded(
+        child: TextField(
+          key: const ValueKey('sale-search-field'),
+          controller: controller,
+          onChanged: onQueryChanged,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText:
+                hintText ??
+                t('Search by name, phone, or item', 'নাম, ফোন বা পণ্য খুঁজুন'),
+            hintMaxLines: 1,
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: controller.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    tooltip: t('Clear search', 'অনুসন্ধান মুছুন'),
+                    onPressed: () {
+                      controller.clear();
+                      onQueryChanged('');
+                    },
+                  ),
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: const BorderSide(color: Color(0xFFECEAE7)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: const BorderSide(color: Color(0xFFECEAE7)),
+            ),
           ),
         ),
       ),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(
-            child: ActionChip(
-              key: const ValueKey('sale-filter-chip'),
-              avatar: Icon(
-                Icons.calendar_month_rounded,
-                size: 18,
-                color: filter.isActive ? _filterRed : _filterMuted,
-              ),
-              label: Text(
-                filter.label(t),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: filter.isActive ? _filterRed : _filterInk,
-                ),
-              ),
-              onPressed: () => _pickFilter(context),
-              backgroundColor: filter.isActive
-                  ? const Color(0xFFFFEEEE)
-                  : Colors.white,
-              side: BorderSide(
-                color: filter.isActive ? _filterRed : const Color(0xFFECEAE7),
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-          ),
-          if (filter.isActive) ...[
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: () => onFilterChanged(DateFilter.all()),
-              style: TextButton.styleFrom(foregroundColor: _filterRed),
-              child: Text(
-                t('Reset', 'রিসেট'),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+      const SizedBox(width: 10),
+      _filterButton(context),
     ],
   );
+
+  Widget _filterButton(BuildContext context) {
+    final active = filter.isActive;
+    return SizedBox(
+      height: 52,
+      child: OutlinedButton.icon(
+        key: const ValueKey('sale-filter-chip'),
+        onPressed: () => _pickFilter(context),
+        icon: Icon(
+          Icons.calendar_month_rounded,
+          size: 18,
+          color: active ? _filterRed : _filterMuted,
+        ),
+        label: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 110),
+          child: Text(
+            active ? filter.label(t) : t('Filter', 'ফিল্টার'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: active ? _filterRed : _filterInk,
+            ),
+          ),
+        ),
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          backgroundColor: active ? const Color(0xFFFFEEEE) : Colors.white,
+          side: BorderSide(
+            color: active ? _filterRed : const Color(0xFFECEAE7),
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(13),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _DateFilterSheet extends StatelessWidget {

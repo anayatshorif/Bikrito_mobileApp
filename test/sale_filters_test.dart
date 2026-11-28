@@ -180,12 +180,69 @@ void main() {
     expect(find.text('Sales  ·  1 of 2'), findsOneWidget);
     expect(find.text('Sale #2'), findsNothing);
 
-    await tester.tap(find.text('Reset'));
+    // The inline filter button shows the active preset instead of "Filter".
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('sale-filter-chip')),
+        matching: find.text('Today'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('sale-filter-chip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All time'));
     await tester.pumpAndSettle();
 
     expect(find.text('All sales  ·  2'), findsOneWidget);
     expect(find.text('Sale #2'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('sale-filter-chip')),
+        matching: find.text('Filter'),
+      ),
+      findsOneWidget,
+    );
   });
+
+  testWidgets(
+    'the inline filter button fits beside the search on a narrow phone',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SalesReportsScreen(
+            sales: [_sale(id: 1, buyerName: 'Amina', createdAt: today)],
+            profile: const ShopProfile(
+              owner: 'Amina',
+              shop: 'Store',
+              phone: '',
+            ),
+            bangla: false,
+            t: (en, _) => en,
+            onNavigate: (_) {},
+            onNewSale: () {},
+            onEditSale: (sale) async => sale,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final searchRect = tester.getRect(
+        find.byKey(const ValueKey('sale-search-field')),
+      );
+      final filterRect = tester.getRect(
+        find.byKey(const ValueKey('sale-filter-chip')),
+      );
+
+      expect(filterRect.left, greaterThan(searchRect.right));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('sales report totals follow the active search', (tester) async {
     await tester.pumpWidget(

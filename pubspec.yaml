@@ -47,6 +47,8 @@ dependencies:
   share_plus: ^10.1.4
   gal: ^2.3.0
   animations: ^2.1.0
+  pdf: ^3.11.3
+  pdf_text_shaper: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -72,6 +74,10 @@ flutter:
 
   assets:
     - assets/logo.png
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/NotoSans-Bold.ttf
+    - assets/fonts/NotoSansBengali-Regular.ttf
+    - assets/fonts/NotoSansBengali-Bold.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../bills/whatsapp_bill.dart';
 import '../bills/invoice_actions.dart';
 import '../bills/sale_export.dart';
+import '../bills/sales_report_pdf.dart';
 import '../models/sale_record.dart';
 import '../models/shop_product.dart';
 import '../models/shop_profile.dart';
@@ -1266,13 +1267,66 @@ class _SalesReportsScreenState extends State<SalesReportsScreen> {
   Future<void> _downloadSales() async {
     // Exports every sale, not just the filtered list, so the date range picked
     // in the sheet is the only thing that narrows the file.
-    await exportRecords(
-      context: context,
-      kind: ExportKind.sales,
-      records: _sales,
-      profile: widget.profile,
-      t: t,
-    );
+    final filter = await showExportRangeSheet(context: context, t: t);
+    if (!mounted || filter == null) return;
+
+    final matching = _sales
+        .where((sale) => filter.contains(sale.createdAt))
+        .toList();
+    if (matching.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'No sales found for that date range.',
+              'এই তারিখ পরিসরে কোনো বিক্রি নেই।',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final generatedAt = DateTime.now();
+    final filename = 'bikrito-sales-report-${pdfDateStamp(generatedAt)}.pdf';
+    try {
+      final bytes = await buildSalesReportPdf(
+        profile: widget.profile,
+        sales: matching,
+        filter: filter,
+        generatedAt: generatedAt,
+        t: t,
+      );
+      if (bytes.isEmpty) {
+        throw StateError('Generated PDF was empty');
+      }
+      await sharePdf(
+        filename: filename,
+        bytes: bytes,
+        title: t('Bikrito sales report', 'বিক্রিতো বিক্রির রিপোর্ট'),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'Sales report exported as $filename',
+              'বিক্রির রিপোর্ট $filename নামে এক্সপোর্ট হয়েছে',
+            ),
+          ),
+        ),
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Building Bikrito sales PDF failed: $error\n$stackTrace');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${t('Could not export the report', 'রিপোর্ট এক্সপোর্ট হয়নি')}: $error',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _editSale(SaleRecord sale) async {

@@ -182,6 +182,37 @@ Future<void> shareCsv({
   await Share.shareXFiles([XFile(file.path)], subject: title);
 }
 
+/// Writes PDF [bytes] to a temp file and opens the platform share sheet.
+Future<void> sharePdf({
+  required String filename,
+  required List<int> bytes,
+  required String title,
+}) async {
+  final dir = await getTemporaryDirectory();
+  final file = File(p.join(dir.path, filename));
+  await file.writeAsBytes(bytes, flush: true);
+  await Share.shareXFiles(
+    [XFile(file.path, mimeType: 'application/pdf')],
+    subject: title,
+  );
+}
+
+/// Shows only the range picker, for callers that build their own export.
+Future<DateFilter?> showExportRangeSheet({
+  required BuildContext context,
+  required String Function(String, String) t,
+}) => showModalBottomSheet<DateFilter>(
+  context: context,
+  showDragHandle: true,
+  builder: (_) => _ExportRangeSheet(t: t),
+);
+
+/// `2026-11-30` — safe in filenames and sorts correctly.
+String pdfDateStamp(DateTime value) =>
+    '${value.year.toString().padLeft(4, '0')}-'
+    '${value.month.toString().padLeft(2, '0')}-'
+    '${value.day.toString().padLeft(2, '0')}';
+
 /// Asks for a date range, then shares a CSV of the matching records.
 ///
 /// Returns the filter that was used, or null if the user cancelled. The snack

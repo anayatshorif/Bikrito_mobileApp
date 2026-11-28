@@ -109,17 +109,22 @@ String buildBillText({
   bool showBranding = true,
 }) {
   final lines = <String>[];
-  lines.add(' *${profile.shop.trim().isEmpty ? 'Bikrito' : profile.shop.trim()}*');
-  final ownerLine = [profile.owner.trim(), profile.phone.trim()]
-      .where((part) => part.isNotEmpty)
-      .join('  ·  ');
+  lines.add(
+    ' *${profile.shop.trim().isEmpty ? 'Bikrito' : profile.shop.trim()}*',
+  );
+  final ownerLine = [
+    profile.owner.trim(),
+    profile.phone.trim(),
+  ].where((part) => part.isNotEmpty).join('  ·  ');
   if (ownerLine.isNotEmpty) lines.add(ownerLine);
   lines.add('');
   lines.add('📄 *${t('Bill', 'বিল')} #${sale.id ?? ''}*');
   lines.add(' ${_billDate(sale.createdAt)}');
   lines.add('━━━━━━━━━━━━━━━');
   for (final item in sale.items) {
-    lines.add('▪️ ${item.name}  ×${item.quantity}  —  ৳${_money(item.lineTotal)}');
+    lines.add(
+      '▪️ ${item.name}  ×${item.quantity}  —  ৳${_money(item.lineTotal)}',
+    );
   }
   lines.add('━━━━━━━━━━━━━━━');
   lines.add('${t('Subtotal', 'উপমোট')}: ৳${_money(sale.subtotal)}');
@@ -128,7 +133,9 @@ String buildBillText({
   }
   lines.add('💰 *${t('Total', 'মোট')}: ৳${_money(sale.total)}*');
   lines.add('');
-  lines.add('💳 ${t('Payment', 'পেমেন্ট')}: ${paymentLabel(sale.paymentMethod, t)}');
+  lines.add(
+    '💳 ${t('Payment', 'পেমেন্ট')}: ${paymentLabel(sale.paymentMethod, t)}',
+  );
   if (sale.buyerName.trim().isNotEmpty) {
     lines.add('👤 ${t('Buyer', 'ক্রেতা')}: ${sale.buyerName.trim()}');
   }
@@ -138,12 +145,18 @@ String buildBillText({
   if (sale.buyerAddress.trim().isNotEmpty) {
     lines.add('🏠 ${t('Address', 'ঠিকানা')}: ${sale.buyerAddress.trim()}');
   }
-  if (sale.paymentMethod == 'cod' || sale.deliveryCharge > 0 || sale.advancePaid > 0) {
+  if (sale.deliveryCharge > 0) {
+    lines.add(
+      '🚚 ${t('Delivery charge', 'ডেলিভারি চার্জ')}: ৳${_money(sale.deliveryCharge)}',
+    );
+  }
+  if (sale.paymentMethod == 'cod' && sale.advancePaid > 0) {
+    lines.add(
+      '💵 ${t('Advance paid', 'আগাম পেইড')}: ৳${_money(sale.advancePaid)}',
+    );
+  }
+  if (sale.paymentMethod == 'cod') {
     lines.add('');
-    lines.add('🚚 ${t('Delivery charge', 'ডেলিভারি চার্জ')}: ৳${_money(sale.deliveryCharge)}');
-    if (sale.advancePaid > 0) {
-      lines.add('💵 ${t('Advance paid', 'আগাম পেইড')}: ৳${_money(sale.advancePaid)}');
-    }
     lines.add('💰 *${t('COD due', 'COD বাকি')}: ৳${_money(sale.codDue)}*');
   }
   lines.add('');

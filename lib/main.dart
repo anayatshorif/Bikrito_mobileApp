@@ -195,6 +195,7 @@ class _BikritoAppState extends State<BikritoApp> {
       ),
     );
   }
+
   Future<void> _openSalePage() async {
     final saleCounts = await BikritoDatabase.instance.getProductSaleCounts();
     await _navigatorKey.currentState!.push<void>(
@@ -298,6 +299,7 @@ class _BikritoAppState extends State<BikritoApp> {
     t: t,
     onNavigate: _handleBottomNavigation,
     onNewOrder: _openOrderPageForResult,
+    onUpdateOrder: _updateSale,
   );
 
   Widget _buildProductsPage(BuildContext context) => ProductsScreen(
@@ -1414,11 +1416,18 @@ class _HomeScreenState extends State<HomeScreen> {
               sale.createdAt.month == now.month &&
               sale.createdAt.day == now.day,
         )
-        .fold<double>(0, (sum, sale) => sum + sale.total);
-    final allSales = sales.fold<double>(0, (sum, sale) => sum + sale.total);
+        .fold<double>(0, (sum, sale) => sum + sale.earnedRevenue);
+    final allSales = sales.fold<double>(
+      0,
+      (sum, sale) => sum + sale.earnedRevenue,
+    );
     final remainingSales = sales
         .where((sale) => sale.paymentMethod == 'remaining')
         .fold<double>(0, (sum, sale) => sum + remainingSaleDue(sale));
+    final codOutstanding = sales.fold<double>(
+      0,
+      (sum, sale) => sum + sale.outstandingDue,
+    );
     return Scaffold(
       key: _scaffoldKey,
       drawer: Drawer(
@@ -1771,9 +1780,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             icon: Icons.inventory_2_outlined,
                           ),
                           _OverviewMetric(
-                            label: t('Recorded sales', 'সংরক্ষিত বিক্রি'),
-                            value: '${sales.length}',
-                            icon: Icons.receipt_long_outlined,
+                            label: t('COD pending', 'COD অপেক্ষমাণ'),
+                            value: '৳${_money(codOutstanding)}',
+                            icon: Icons.local_shipping_outlined,
+                            onTap: widget.onOrders,
                           ),
                         ],
                       ),

@@ -152,6 +152,70 @@ void main() {
     },
   );
 
+  testWidgets('cash sale accepts a delivery charge and adds it to the total', (
+    tester,
+  ) async {
+    SaleRecord? savedSale;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.push<SaleRecord>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SalesScreen(
+                    products: const [
+                      ShopProduct(id: 1, name: 'Shirt', price: 500),
+                    ],
+                    profile: const ShopProfile(
+                      owner: 'Amina',
+                      shop: 'Store',
+                      phone: '',
+                    ),
+                    bangla: false,
+                    t: (en, _) => en,
+                    onSave: (sale) async => sale,
+                    onUpdate: (sale) async {
+                      savedSale = sale;
+                      return sale;
+                    },
+                    initialSale: _sale(paymentMethod: 'cash', total: 800),
+                    onNavigate: (_) {},
+                  ),
+                ),
+              ),
+              child: const Text('Open delivery editor'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open delivery editor'));
+    await tester.pumpAndSettle();
+
+    final deliveryField = find.byKey(const ValueKey('sale-delivery-charge'));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(deliveryField);
+    await tester.enterText(deliveryField, '150');
+    await tester.pump();
+
+    expect(find.text('Delivery charge'), findsWidgets);
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Save changes'));
+    await tester.pumpAndSettle();
+
+    expect(savedSale, isNotNull);
+    expect(savedSale!.paymentMethod, 'cash');
+    expect(savedSale!.deliveryCharge, 150);
+    expect(savedSale!.total, 950);
+  });
+
   testWidgets('sales report exposes edit and refreshes the updated total', (
     tester,
   ) async {
@@ -336,12 +400,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: RemainingSalesScreen(
-          sales: [
-            _sale(
-              paymentMethod: 'remaining',
-              buyerPhone: '01712345678',
-            ),
-          ],
+          sales: [_sale(paymentMethod: 'remaining', buyerPhone: '01712345678')],
           profile: const ShopProfile(owner: 'Amina', shop: 'Store', phone: ''),
           t: (en, _) => en,
           onNavigate: (_) {},

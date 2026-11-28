@@ -21,7 +21,7 @@ class BikritoDatabase {
     _database = await factory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 9,
+        version: 10,
         onCreate: (db, version) async {
           await db.execute('''
           CREATE TABLE shop_profile (
@@ -127,6 +127,19 @@ class BikritoDatabase {
               "ALTER TABLE shop_profile ADD COLUMN business_type_other TEXT NOT NULL DEFAULT ''",
             );
           }
+          if (oldVersion < 10) {
+            await _ensureSalesColumn(
+              db,
+              'order_status',
+              "TEXT NOT NULL DEFAULT 'pending'",
+            );
+            // Existing cash / bKash / Nagad / bank sales were already paid, so
+            // they must not be left as pending or their revenue would vanish
+            // from the totals after upgrading.
+            await db.execute(
+              "UPDATE sales SET order_status = 'received' WHERE payment_method != 'cod'",
+            );
+          }
         },
       ),
     );
@@ -212,6 +225,7 @@ class BikritoDatabase {
         'delivery_charge': sale.deliveryCharge,
         'advance_paid': sale.advancePaid,
         'cod_due': sale.codDue,
+        'order_status': sale.orderState,
       });
       for (final item in sale.items) {
         await txn.insert('sale_items', {
@@ -249,6 +263,7 @@ class BikritoDatabase {
           'delivery_charge': sale.deliveryCharge,
           'advance_paid': sale.advancePaid,
           'cod_due': sale.codDue,
+          'order_status': sale.orderState,
         },
         where: 'id = ?',
         whereArgs: [saleId],
@@ -309,6 +324,7 @@ class BikritoDatabase {
           deliveryCharge: (sale['delivery_charge'] as num? ?? 0).toDouble(),
           advancePaid: (sale['advance_paid'] as num? ?? 0).toDouble(),
           codDue: (sale['cod_due'] as num? ?? 0).toDouble(),
+          orderStatus: sale['order_status'] as String?,
         ),
       );
     }
@@ -349,7 +365,8 @@ Future<void> _ensureSalesTables(DatabaseExecutor db) async {
       buyer_address TEXT NOT NULL DEFAULT '',
       delivery_charge REAL NOT NULL DEFAULT 0,
       advance_paid REAL NOT NULL DEFAULT 0,
-      cod_due REAL NOT NULL DEFAULT 0
+      cod_due REAL NOT NULL DEFAULT 0,
+      order_status TEXT NOT NULL DEFAULT 'pending'
     )
   ''');
   await db.execute('''

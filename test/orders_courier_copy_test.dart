@@ -50,6 +50,7 @@ void main() {
           t: (en, _) => en,
           onNavigate: (_) {},
           onNewOrder: () async => null,
+          onUpdateOrder: (order) async => order,
         ),
       ),
     );
@@ -92,6 +93,7 @@ void main() {
               codDue: 100,
             );
           },
+          onUpdateOrder: (order) async => order,
         ),
       ),
     );
@@ -99,7 +101,7 @@ void main() {
     await tester.tap(find.text('E-Commerce order'));
     await tester.pumpAndSettle();
     expect(createOrderTapped, isTrue);
-    expect(find.text('All orders  ·  1'), findsOneWidget);
+    expect(find.text('Pending (1)'), findsOneWidget);
 
     await tester.tap(find.text('Orders').last);
     expect(navigatedTabs, [2]);

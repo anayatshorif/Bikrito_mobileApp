@@ -223,6 +223,7 @@ class _SalesScreenState extends State<SalesScreen> {
       deliveryCharge: _deliveryCharge,
       advancePaid: _advancePaid,
       codDue: _paymentMethod == 'cod' ? _codDue : 0,
+      orderStatus: widget.initialSale?.orderStatus,
     );
     try {
       final savedSale = _isEditing
@@ -479,83 +480,34 @@ class _SalesScreenState extends State<SalesScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: TextField(
-                                        key: const ValueKey(
-                                          'sale-delivery-charge',
-                                        ),
-                                        controller: _deliveryController,
-                                        keyboardType:
-                                            const TextInputType.numberWithOptions(
-                                              decimal: true,
-                                            ),
-                                        inputFormatters: [
-                                          FilteringTextInputFormatter.allow(
-                                            RegExp(r'^\d*\.?\d{0,2}'),
-                                          ),
-                                        ],
-                                        onChanged: (_) => setState(() {}),
-                                        decoration: InputDecoration(
-                                          hintText: t(
-                                            'Delivery charge',
-                                            'ডেলিভারি চার্জ',
-                                          ),
-                                          prefixText: '৳ ',
-                                          filled: true,
-                                          fillColor: const Color(0xFFFAF9F7),
-                                          border: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              13,
-                                            ),
-                                            borderSide: const BorderSide(
-                                              color: Color(0xFFECEAE7),
-                                            ),
-                                          ),
-                                        ),
+                                TextField(
+                                  key: const ValueKey('sale-advance-paid'),
+                                  controller: _advanceController,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
                                       ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: TextField(
-                                        key: const ValueKey(
-                                          'sale-advance-paid',
-                                        ),
-                                        controller: _advanceController,
-                                        keyboardType:
-                                            const TextInputType.numberWithOptions(
-                                              decimal: true,
-                                            ),
-                                        inputFormatters: [
-                                          FilteringTextInputFormatter.allow(
-                                            RegExp(r'^\d*\.?\d{0,2}'),
-                                          ),
-                                        ],
-                                        onChanged: (_) => setState(() {}),
-                                        decoration: InputDecoration(
-                                          hintText: t(
-                                            'Advance paid',
-                                            'আগাম পরিশোধ',
-                                          ),
-                                          prefixText: '৳ ',
-                                          errorText: invalidAdvance
-                                              ? t('Exceeds total', 'মোটের বেশি')
-                                              : null,
-                                          filled: true,
-                                          fillColor: const Color(0xFFFAF9F7),
-                                          border: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              13,
-                                            ),
-                                            borderSide: const BorderSide(
-                                              color: Color(0xFFECEAE7),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                      RegExp(r'^\d*\.?\d{0,2}'),
                                     ),
                                   ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: InputDecoration(
+                                    hintText: t('Advance paid', 'আগাম পরিশোধ'),
+                                    prefixText: '৳ ',
+                                    errorText: invalidAdvance
+                                        ? t('Exceeds total', 'মোটের বেশি')
+                                        : null,
+                                    filled: true,
+                                    fillColor: const Color(0xFFFAF9F7),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(13),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xFFECEAE7),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ],
                             ],
@@ -608,6 +560,41 @@ class _SalesScreenState extends State<SalesScreen> {
                                       Icons.local_shipping_outlined,
                                     ),
                                 ],
+                              ),
+                              const SizedBox(height: 16),
+                              _SectionTitle(
+                                title: t('Delivery charge', 'ডেলিভারি চার্জ'),
+                                subtitle: t(
+                                  'Added to the sale total.',
+                                  'বিক্রয়ের মোটে যোগ হবে।',
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                key: const ValueKey('sale-delivery-charge'),
+                                controller: _deliveryController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(
+                                    RegExp(r'^\d*\.?\d{0,2}'),
+                                  ),
+                                ],
+                                onChanged: (_) => setState(() {}),
+                                decoration: InputDecoration(
+                                  prefixText: '৳  ',
+                                  hintText: '0',
+                                  filled: true,
+                                  fillColor: const Color(0xFFFAF9F7),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(13),
+                                    borderSide: const BorderSide(
+                                      color: Color(0xFFECEAE7),
+                                    ),
+                                  ),
+                                ),
                               ),
                               const SizedBox(height: 16),
                               _SectionTitle(
@@ -1271,7 +1258,10 @@ class _SalesReportsScreenState extends State<SalesReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final total = _sales.fold<double>(0, (sum, sale) => sum + sale.total);
+    final total = _sales.fold<double>(
+      0,
+      (sum, sale) => sum + sale.earnedRevenue,
+    );
     final remaining = _sales
         .where((sale) => sale.paymentMethod == 'remaining')
         .fold<double>(0, (sum, sale) => sum + remainingSaleDue(sale));
@@ -1420,15 +1410,30 @@ class _SalesReportsScreenState extends State<SalesReportsScreen> {
                     style: const TextStyle(fontSize: 11, color: _saleMuted),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    method,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: sale.paymentMethod == 'remaining'
-                          ? _saleRed
-                          : _saleMuted,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        method,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: sale.paymentMethod == 'remaining'
+                              ? _saleRed
+                              : _saleMuted,
+                        ),
+                      ),
+                      if (sale.orderState != 'received') ...[
+                        const SizedBox(width: 7),
+                        Text(
+                          '· ${_saleOrderStateLabel(sale.orderState, t)}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: sale.isReturnedOrder ? _saleMuted : _saleRed,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
@@ -1503,10 +1508,7 @@ class _RemainingSalesScreenState extends State<RemainingSalesScreen> {
     await openWhatsAppBill(
       context,
       phone: phone,
-      billText: buildDueReminderText(
-        profile: widget.profile,
-        sale: sale,
-      ),
+      billText: buildDueReminderText(profile: widget.profile, sale: sale),
       t: t,
     );
   }
@@ -1759,8 +1761,8 @@ class _RemainingSalesScreenState extends State<RemainingSalesScreen> {
           const SizedBox(height: 5),
           Text(
             t(
-            'Add a valid customer phone number to use WhatsApp actions.',
-            'হোয়াটসঅ্যাপ ব্যবহার করতে সঠিক ক্রেতার ফোন নম্বর যোগ করুন।',
+              'Add a valid customer phone number to use WhatsApp actions.',
+              'হোয়াটসঅ্যাপ ব্যবহার করতে সঠিক ক্রেতার ফোন নম্বর যোগ করুন।',
             ),
             style: const TextStyle(fontSize: 11, color: _saleMuted),
           ),
@@ -1966,6 +1968,13 @@ class _SummaryCard extends StatelessWidget {
 
 String _saleDate(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}  ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+
+String _saleOrderStateLabel(String state, String Function(String, String) t) =>
+    switch (state) {
+      'returned' => t('Returned', 'ফেরত'),
+      'pending' => t('Pending', 'অপেক্ষমাণ'),
+      _ => t('Received', 'গৃহীত'),
+    };
 
 String _formatMoney(double value) => value == value.roundToDouble()
     ? value.toStringAsFixed(0)

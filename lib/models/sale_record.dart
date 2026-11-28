@@ -29,6 +29,7 @@ class SaleRecord {
     this.deliveryCharge = 0,
     this.advancePaid = 0,
     this.codDue = 0,
+    this.orderStatus,
   });
 
   final int? id;
@@ -45,6 +46,25 @@ class SaleRecord {
   final double advancePaid;
   final double codDue;
 
+  /// Delivery state for cash-on-delivery orders: `pending`, `received`, or
+  /// `returned`. Null means "derive from the payment method".
+  final String? orderStatus;
+
+  /// COD orders start as pending; every other payment method is paid up front.
+  String get orderState =>
+      orderStatus ?? (paymentMethod == 'cod' ? 'pending' : 'received');
+
+  bool get isPendingOrder => orderState == 'pending';
+  bool get isReceivedOrder => orderState == 'received';
+  bool get isReturnedOrder => orderState == 'returned';
+
+  /// Money actually earned: pending and returned deliveries earn nothing.
+  /// Pending COD already shows up in the outstanding COD balance instead.
+  double get earnedRevenue => isPendingOrder || isReturnedOrder ? 0 : total;
+
+  /// Money still owed on a pending cash-on-delivery order.
+  double get outstandingDue => isPendingOrder ? codDue : 0;
+
   SaleRecord withId(int saleId) => SaleRecord(
     id: saleId,
     items: items,
@@ -59,5 +79,23 @@ class SaleRecord {
     deliveryCharge: deliveryCharge,
     advancePaid: advancePaid,
     codDue: codDue,
+    orderStatus: orderStatus,
+  );
+
+  SaleRecord withOrderStatus(String status) => SaleRecord(
+    id: id,
+    items: items,
+    subtotal: subtotal,
+    discount: discount,
+    total: total,
+    paymentMethod: paymentMethod,
+    createdAt: createdAt,
+    buyerName: buyerName,
+    buyerPhone: buyerPhone,
+    buyerAddress: buyerAddress,
+    deliveryCharge: deliveryCharge,
+    advancePaid: advancePaid,
+    codDue: codDue,
+    orderStatus: status,
   );
 }

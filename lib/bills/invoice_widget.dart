@@ -65,9 +65,11 @@ class BikritoInvoice extends StatelessWidget {
   }
 
   Widget _header() {
-    final info = [profile.owner, profile.phone, profile.email]
-        .where((part) => part.trim().isNotEmpty)
-        .join(' · ');
+    final info = [
+      profile.owner,
+      profile.phone,
+      profile.email,
+    ].where((part) => part.trim().isNotEmpty).join(' · ');
     return Container(
       padding: const EdgeInsets.all(22),
       color: _invoiceRed,
@@ -158,7 +160,8 @@ class BikritoInvoice extends StatelessWidget {
   Widget _billTo() {
     final parts = <String>[sale.buyerName.trim()];
     if (sale.buyerPhone.trim().isNotEmpty) parts.add(sale.buyerPhone.trim());
-    if (sale.buyerAddress.trim().isNotEmpty) parts.add(sale.buyerAddress.trim());
+    if (sale.buyerAddress.trim().isNotEmpty)
+      parts.add(sale.buyerAddress.trim());
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
@@ -174,12 +177,14 @@ class BikritoInvoice extends StatelessWidget {
           ),
           if (parts.length > 1) ...[
             const SizedBox(height: 4),
-            ...parts.skip(1).map(
-              (part) => Text(
-                part,
-                style: const TextStyle(fontSize: 12, color: _invoiceMuted),
-              ),
-            ),
+            ...parts
+                .skip(1)
+                .map(
+                  (part) => Text(
+                    part,
+                    style: const TextStyle(fontSize: 12, color: _invoiceMuted),
+                  ),
+                ),
           ],
         ],
       ),
@@ -245,9 +250,7 @@ class BikritoInvoice extends StatelessWidget {
   );
 
   Widget _totals() {
-    final isCod = sale.paymentMethod == 'cod' ||
-        sale.deliveryCharge > 0 ||
-        sale.advancePaid > 0;
+    final isCod = sale.paymentMethod == 'cod';
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Column(
@@ -259,18 +262,17 @@ class BikritoInvoice extends StatelessWidget {
               '-৳${_money(sale.discount)}',
               discount: true,
             ),
-          if (isCod) ...[
+          if (sale.deliveryCharge > 0)
             _totalRow(
               t('Delivery charge', 'ডেলিভারি চার্জ'),
               '৳${_money(sale.deliveryCharge)}',
             ),
-            if (sale.advancePaid > 0)
-              _totalRow(
-                t('Advance paid', 'আগাম পেইড'),
-                '-৳${_money(sale.advancePaid)}',
-                discount: true,
-              ),
-          ],
+          if (isCod && sale.advancePaid > 0)
+            _totalRow(
+              t('Advance paid', 'আগাম পেইড'),
+              '-৳${_money(sale.advancePaid)}',
+              discount: true,
+            ),
           Container(
             margin: const EdgeInsets.only(top: 8),
             padding: const EdgeInsets.only(top: 12),
@@ -311,7 +313,10 @@ class BikritoInvoice extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 13, color: _invoiceMuted)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 13, color: _invoiceMuted),
+          ),
           Text(
             value,
             style: TextStyle(

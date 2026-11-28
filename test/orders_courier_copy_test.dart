@@ -51,6 +51,7 @@ void main() {
           onNavigate: (_) {},
           onNewOrder: () async => null,
           onUpdateOrder: (order) async => order,
+          onEditOrder: (order) async => order,
         ),
       ),
     );
@@ -94,6 +95,7 @@ void main() {
             );
           },
           onUpdateOrder: (order) async => order,
+          onEditOrder: (order) async => order,
         ),
       ),
     );

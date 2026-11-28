@@ -22,6 +22,7 @@ class OrdersScreen extends StatefulWidget {
     required this.onNavigate,
     required this.onNewOrder,
     required this.onUpdateOrder,
+    required this.onEditOrder,
   });
 
   final List<SaleRecord> orders;
@@ -31,6 +32,9 @@ class OrdersScreen extends StatefulWidget {
   final ValueChanged<int> onNavigate;
   final Future<SaleRecord?> Function() onNewOrder;
   final Future<SaleRecord> Function(SaleRecord) onUpdateOrder;
+
+  /// Opens the order editor and returns the saved order, if any.
+  final Future<SaleRecord?> Function(SaleRecord) onEditOrder;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -55,6 +59,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final order = await widget.onNewOrder();
     if (!mounted || order == null) return;
     setState(() => _orders = [order, ..._orders]);
+  }
+
+  Future<void> _editOrder(SaleRecord order) async {
+    final updated = await widget.onEditOrder(order);
+    if (!mounted || updated == null) return;
+    setState(() {
+      final index = _orders.indexWhere((item) => item.id == updated.id);
+      if (index >= 0) _orders[index] = updated;
+    });
   }
 
   Future<void> _setOrderState(SaleRecord order, String status) async {
@@ -416,36 +429,64 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ],
             ),
           if (showActions) const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => copyCourierDetails(
-                context: context,
-                name: order.buyerName,
-                phone: order.buyerPhone,
-                address: order.buyerAddress,
-                codAmount: order.codDue,
-                t: t,
-              ),
-              icon: const Icon(Icons.copy_rounded, size: 17),
-              label: Text(
-                t('Copy for Courier', 'কুরিয়ারের জন্য কপি'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : () => _editOrder(order),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: Text(
+                    t('Edit', 'সম্পাদনা'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _ordersMuted,
+                    side: const BorderSide(color: Color(0xFFE3E0DD)),
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
               ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _ordersMuted,
-                side: const BorderSide(color: Color(0xFFE3E0DD)),
-                minimumSize: const Size.fromHeight(44),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => copyCourierDetails(
+                    context: context,
+                    name: order.buyerName,
+                    phone: order.buyerPhone,
+                    address: order.buyerAddress,
+                    codAmount: order.codDue,
+                    t: t,
+                  ),
+                  icon: const Icon(Icons.copy_rounded, size: 17),
+                  label: Text(
+                    t('Copy for Courier', 'কুরিয়ারের জন্য কপি'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _ordersMuted,
+                    side: const BorderSide(color: Color(0xFFE3E0DD)),
+                    minimumSize: const Size.fromHeight(44),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ],
       ),

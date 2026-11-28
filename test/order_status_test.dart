@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bikrito/models/sale_record.dart';
 import 'package:bikrito/models/shop_profile.dart';
+import 'package:bikrito/models/shop_product.dart';
+import 'package:bikrito/screens/order_screen.dart';
 import 'package:bikrito/screens/orders_screen.dart';
 
 SaleRecord _order({
@@ -22,6 +24,7 @@ SaleRecord _order({
   createdAt: DateTime(2026, 11, 26),
   buyerName: 'Amina',
   buyerPhone: '01712345678',
+  buyerAddress: 'Meherpur',
   codDue: codDue,
   orderStatus: orderStatus,
 );
@@ -40,6 +43,7 @@ Future<void> _pumpOrders(
       onNavigate: (_) {},
       onNewOrder: () async => null,
       onUpdateOrder: onUpdateOrder,
+      onEditOrder: (order) async => order,
     ),
   ),
 );
@@ -131,5 +135,59 @@ void main() {
 
     expect(find.widgetWithText(FilledButton, 'Received'), findsNothing);
     expect(find.widgetWithText(OutlinedButton, 'Return'), findsNothing);
+  });
+
+  testWidgets('editing an order keeps its id and can change the status', (
+    tester,
+  ) async {
+    final order = _order(orderStatus: 'pending');
+    SaleRecord? edited;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OrderScreen(
+          products: const [ShopProduct(id: 1, name: 'Shirt', price: 500)],
+          profile: const ShopProfile(owner: 'Amina', shop: 'Store', phone: ''),
+          bangla: false,
+          t: (en, _) => en,
+          onSave: (sale) async => sale,
+          onUpdate: (sale) async {
+            edited = sale;
+            return sale;
+          },
+          onFindCustomer: (_) async => null,
+          onNavigate: (_) {},
+          initialOrder: order,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit order'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
+    await tester.pumpAndSettle();
+
+    final statusCard = find.text('Order status');
+    await tester.ensureVisible(statusCard);
+    await tester.pumpAndSettle();
+    expect(statusCard, findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Received'));
+    await tester.pump();
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Save changes'));
+    await tester.pumpAndSettle();
+
+    expect(edited, isNotNull);
+    expect(edited!.id, order.id);
+    expect(edited!.createdAt, order.createdAt);
+    expect(edited!.orderState, 'received');
+    expect(edited!.buyerName, 'Amina');
+    expect(edited!.buyerAddress, 'Meherpur');
+    expect(edited!.items.single.quantity, 2);
+    expect(edited!.deliveryCharge, order.deliveryCharge);
   });
 }

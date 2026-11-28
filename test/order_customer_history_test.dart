@@ -22,6 +22,7 @@ void main() {
             bangla: false,
             t: (en, _) => en,
             onSave: (sale) async => sale,
+            onUpdate: (sale) async => sale,
             onFindCustomer: (phone) async {
               if (phone == '8801712345678') {
                 return const CustomerHistory(

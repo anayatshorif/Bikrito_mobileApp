@@ -26,8 +26,10 @@ class OrderScreen extends StatefulWidget {
     required this.bangla,
     required this.t,
     required this.onSave,
+    required this.onUpdate,
     required this.onFindCustomer,
     required this.onNavigate,
+    this.initialOrder,
     this.saleCounts = const {},
   });
 
@@ -36,9 +38,13 @@ class OrderScreen extends StatefulWidget {
   final bool bangla;
   final String Function(String, String) t;
   final Future<SaleRecord> Function(SaleRecord) onSave;
+  final Future<SaleRecord> Function(SaleRecord) onUpdate;
   final Future<CustomerHistory?> Function(String normalizedPhone)
   onFindCustomer;
   final ValueChanged<int> onNavigate;
+
+  /// When set, the screen edits this order instead of creating a new one.
+  final SaleRecord? initialOrder;
   final Map<int, int> saleCounts;
 
   @override
@@ -61,8 +67,17 @@ class _OrderScreenState extends State<OrderScreen> {
   bool _customerLookupComplete = false;
   String _searchQuery = '';
   final Map<int, int> _quantities = {};
+  final Map<int, double> _editUnitPrices = {};
+  final Map<int, String> _editProductNames = {};
+  final List<SaleItem> _archivedItems = [];
+  String _orderStatus = 'pending';
   bool _saving = false;
   bool _showAllProducts = false;
+
+  bool get _isEditing => widget.initialOrder != null;
+
+  bool get _hasItems =>
+      _selectedProducts.isNotEmpty || _archivedItems.isNotEmpty;
 
   String t(String en, String bn) => widget.t(en, bn);
 
@@ -77,13 +92,12 @@ class _OrderScreenState extends State<OrderScreen> {
 
   List<ShopProduct> get _sortedProducts {
     final counts = widget.saleCounts;
-    return List<ShopProduct>.from(widget.products)
-      ..sort((a, b) {
-        final aCount = a.id == null ? 0 : (counts[a.id] ?? 0);
-        final bCount = b.id == null ? 0 : (counts[b.id] ?? 0);
-        if (aCount != bCount) return bCount.compareTo(aCount);
-        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      });
+    return List<ShopProduct>.from(widget.products)..sort((a, b) {
+      final aCount = a.id == null ? 0 : (counts[a.id] ?? 0);
+      final bCount = b.id == null ? 0 : (counts[b.id] ?? 0);
+      if (aCount != bCount) return bCount.compareTo(aCount);
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
   }
 
   List<ShopProduct> get _filteredProducts {
@@ -93,26 +107,31 @@ class _OrderScreenState extends State<OrderScreen> {
     return sorted.where((p) => p.name.toLowerCase().contains(query)).toList();
   }
 
-  List<ShopProduct> get _visibleProducts => _showAllProducts
-      ? _filteredProducts
-      : _filteredProducts.take(4).toList();
+  List<ShopProduct> get _visibleProducts =>
+      _showAllProducts ? _filteredProducts : _filteredProducts.take(4).toList();
 
   double get _subtotal => _selectedProducts.fold<double>(
-    0,
-    (sum, product) => sum + product.price * _quantity(product),
+    _archivedItems.fold<double>(0, (sum, item) => sum + item.lineTotal),
+    (sum, product) => sum + _unitPrice(product) * _quantity(product),
   );
+
+  double _unitPrice(ShopProduct product) =>
+      _editUnitPrices[product.id] ?? product.price;
+
+  String _itemName(ShopProduct product) =>
+      _editProductNames[product.id] ?? product.name;
 
   double get _deliveryCharge =>
       double.tryParse(_deliveryController.text.trim()) ?? 0;
 
-  double get _discount =>
-      double.tryParse(_discountController.text.trim()) ?? 0;
+  double get _discount => double.tryParse(_discountController.text.trim()) ?? 0;
 
   double get _advancePaid =>
       double.tryParse(_advanceController.text.trim()) ?? 0;
 
-  double get _total =>
-      (_subtotal + _deliveryCharge - _discount).clamp(0, double.infinity).toDouble();
+  double get _total => (_subtotal + _deliveryCharge - _discount)
+      .clamp(0, double.infinity)
+      .toDouble();
 
   double get _codDue =>
       (_total - _advancePaid).clamp(0, double.infinity).toDouble();
@@ -130,6 +149,41 @@ class _OrderScreenState extends State<OrderScreen> {
       _buyerPhoneController.text.trim().isNotEmpty &&
       _buyerAddressController.text.trim().isNotEmpty &&
       !_saving;
+
+  @override
+  void initState() {
+    super.initState();
+    final order = widget.initialOrder;
+    if (order == null) return;
+
+    _buyerNameController.text = order.buyerName;
+    _buyerPhoneController.text = order.buyerPhone;
+    _buyerAddressController.text = order.buyerAddress;
+    _deliveryController.text = _trimAmount(order.deliveryCharge);
+    _advanceController.text = _trimAmount(order.advancePaid);
+    _discountController.text = _trimAmount(order.discount);
+    _orderStatus = order.orderState;
+
+    final productsById = {
+      for (final product in widget.products)
+        if (product.id != null) product.id!: product,
+    };
+    for (final item in order.items) {
+      final productId = item.productId;
+      if (productId != null && productsById.containsKey(productId)) {
+        _quantities[productId] = item.quantity;
+        _editUnitPrices[productId] = item.unitPrice;
+        _editProductNames[productId] = item.name;
+      } else {
+        // Keep items whose product was deleted so editing cannot silently
+        // drop them from the order total.
+        _archivedItems.add(item);
+      }
+    }
+  }
+
+  /// Keeps prefilled fields clean: 150 rather than 150.0, and blank for zero.
+  String _trimAmount(double value) => value == 0 ? '' : _formatMoney(value);
 
   @override
   void dispose() {
@@ -216,33 +270,43 @@ class _OrderScreenState extends State<OrderScreen> {
   Future<void> _saveOrder() async {
     if (!_canSave) return;
     setState(() => _saving = true);
-    final items = _selectedProducts
-        .map(
-          (product) => SaleItem(
-            productId: product.id,
-            name: product.name,
-            unitPrice: product.price,
-            quantity: _quantity(product),
-          ),
-        )
-        .toList();
+    final items = [
+      ..._selectedProducts.map(
+        (product) => SaleItem(
+          productId: product.id,
+          name: _itemName(product),
+          unitPrice: _unitPrice(product),
+          quantity: _quantity(product),
+        ),
+      ),
+      ..._archivedItems,
+    ];
+    final original = widget.initialOrder;
     final sale = SaleRecord(
+      id: original?.id,
       items: items,
       subtotal: _subtotal,
       discount: _discount,
       total: _total,
       paymentMethod: 'cod',
-      createdAt: DateTime.now(),
+      createdAt: original?.createdAt ?? DateTime.now(),
       buyerName: _buyerNameController.text.trim(),
       buyerPhone: normaliseBdPhone(_buyerPhoneController.text),
       buyerAddress: _buyerAddressController.text.trim(),
       deliveryCharge: _deliveryCharge,
       advancePaid: _advancePaid,
       codDue: _codDue,
+      orderStatus: _orderStatus,
     );
     try {
-      final savedSale = await widget.onSave(sale);
+      final savedSale = _isEditing
+          ? await widget.onUpdate(sale)
+          : await widget.onSave(sale);
       if (!mounted) return;
+      if (_isEditing) {
+        Navigator.pop(context, savedSale);
+        return;
+      }
       await showInvoicePreview(
         context: context,
         profile: widget.profile,
@@ -258,7 +322,7 @@ class _OrderScreenState extends State<OrderScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${t('Could not save order', 'অর্ডার সংরক্ষণ হয়নি')}: $error',
+            '${_isEditing ? t('Could not update order', 'অর্ডার হালনাগাদ হয়নি') : t('Could not save order', 'অর্ডার সংরক্ষণ হয়নি')}: $error',
           ),
         ),
       );
@@ -271,7 +335,9 @@ class _OrderScreenState extends State<OrderScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          t('E-Commerce Order', 'ই-কমার্স অর্ডার'),
+          _isEditing
+              ? t('Edit order', 'অর্ডার সম্পাদনা')
+              : t('E-Commerce Order', 'ই-কমার্স অর্ডার'),
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
       ),
@@ -308,8 +374,9 @@ class _OrderScreenState extends State<OrderScreen> {
                               const SizedBox(height: 12),
                               if (_filteredProducts.isEmpty)
                                 Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 16),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 16,
+                                  ),
                                   child: Text(
                                     t(
                                       'No matching products',
@@ -331,7 +398,7 @@ class _OrderScreenState extends State<OrderScreen> {
                             ],
                           ),
                         ),
-                        if (_selectedProducts.isNotEmpty) ...[
+                        if (_hasItems) ...[
                           const SizedBox(height: 16),
                           _card(
                             child: Column(
@@ -350,7 +417,7 @@ class _OrderScreenState extends State<OrderScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '${_selectedProducts.length} ${t('items', 'টি পণ্য')}',
+                                      '${_selectedProducts.length + _archivedItems.length} ${t('items', 'টি পণ্য')}',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: _orderMuted,
@@ -361,6 +428,7 @@ class _OrderScreenState extends State<OrderScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 ..._selectedProducts.map(_selectedItemTile),
+                                ..._archivedItems.map(_archivedItemTile),
                               ],
                             ),
                           ),
@@ -369,6 +437,10 @@ class _OrderScreenState extends State<OrderScreen> {
                         _customerCard(),
                         const SizedBox(height: 16),
                         _deliveryCard(),
+                        if (_isEditing) ...[
+                          const SizedBox(height: 16),
+                          _statusCard(),
+                        ],
                         const SizedBox(height: 16),
                         _totalsCard(),
                       ],
@@ -430,7 +502,7 @@ class _OrderScreenState extends State<OrderScreen> {
                                         ),
                                       )
                                     : Text(
-                                        '${t('Save order', 'অর্ডার সংরক্ষণ করুন')} · ৳${_formatMoney(_codDue)}',
+                                        '${_isEditing ? t('Save changes', 'পরিবর্তন সংরক্ষণ করুন') : t('Save order', 'অর্ডার সংরক্ষণ করুন')} · ৳${_formatMoney(_codDue)}',
                                         textAlign: TextAlign.center,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w800,
@@ -456,11 +528,7 @@ class _OrderScreenState extends State<OrderScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.inventory_2_outlined,
-            color: _orderRed,
-            size: 48,
-          ),
+          const Icon(Icons.inventory_2_outlined, color: _orderRed, size: 48),
           const SizedBox(height: 14),
           Text(
             t('Add products first', 'আগে পণ্য যোগ করুন'),
@@ -666,6 +734,49 @@ class _OrderScreenState extends State<OrderScreen> {
     ),
   );
 
+  Widget _statusCard() => _card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionTitle(
+          title: t('Order status', 'অর্ডার স্ট্যাটাস'),
+          subtitle: t(
+            'Received adds the amount to sales; returned removes it.',
+            'গৃহীত হলে বিক্রিতে যোগ হবে; ফেরত হলে বাদ যাবে।',
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _statusChip('pending', t('Pending', 'অপেক্ষমাণ')),
+            _statusChip('received', t('Received', 'গৃহীত')),
+            _statusChip('returned', t('Returned', 'ফেরত')),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _statusChip(String value, String label) {
+    final selected = _orderStatus == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => setState(() => _orderStatus = value),
+      selectedColor: const Color(0xFFFFEEEE),
+      backgroundColor: Colors.white,
+      side: BorderSide(color: selected ? _orderRed : const Color(0xFFECEAE7)),
+      labelStyle: TextStyle(
+        color: selected ? _orderRed : _orderInk,
+        fontWeight: FontWeight.w700,
+        fontSize: 12,
+      ),
+      showCheckmark: false,
+    );
+  }
+
   InputDecoration _inputDecoration(String hint, IconData icon) =>
       InputDecoration(
         hintText: hint,
@@ -781,8 +892,77 @@ class _OrderScreenState extends State<OrderScreen> {
     ),
   );
 
+  Widget _archivedItemTile(SaleItem item) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: Color(0xFFF3F1EF))),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFEEEE),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.inventory_2_outlined,
+            color: _orderRed,
+            size: 18,
+          ),
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: _orderInk,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '৳${_formatMoney(item.unitPrice)} ${t('each', 'প্রতি')}',
+                style: const TextStyle(fontSize: 12, color: _orderMuted),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          '×${item.quantity}',
+          style: const TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 13,
+            color: _orderInk,
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 58,
+          child: Text(
+            '৳${_formatMoney(item.lineTotal)}',
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: _orderRed,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _selectedItemTile(ShopProduct product) {
     final qty = _quantity(product);
+    final unitPrice = _unitPrice(product);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: const BoxDecoration(
@@ -797,7 +977,7 @@ class _OrderScreenState extends State<OrderScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  product.name,
+                  _itemName(product),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -808,7 +988,7 @@ class _OrderScreenState extends State<OrderScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '৳${_formatMoney(product.price)} ${t('each', 'প্রতি')}',
+                  '৳${_formatMoney(unitPrice)} ${t('each', 'প্রতি')}',
                   style: const TextStyle(fontSize: 12, color: _orderMuted),
                 ),
               ],
@@ -847,7 +1027,7 @@ class _OrderScreenState extends State<OrderScreen> {
           SizedBox(
             width: 58,
             child: Text(
-              '৳${_formatMoney(product.price * qty)}',
+              '৳${_formatMoney(unitPrice * qty)}',
               textAlign: TextAlign.right,
               style: const TextStyle(
                 fontSize: 13,

@@ -248,8 +248,29 @@ class _BikritoAppState extends State<BikritoApp> {
           bangla: _bangla,
           t: t,
           onSave: _recordSale,
+          onUpdate: _updateSale,
           onFindCustomer: BikritoDatabase.instance.getCustomerHistory,
           onNavigate: _handleBottomNavigation,
+        ),
+      ),
+    );
+  }
+
+  Future<SaleRecord?> _openEditOrderPage(SaleRecord order) async {
+    final saleCounts = await BikritoDatabase.instance.getProductSaleCounts();
+    return _navigatorKey.currentState!.push<SaleRecord>(
+      AppPageRoute(
+        builder: (_) => OrderScreen(
+          products: _products,
+          saleCounts: saleCounts,
+          profile: _profile!,
+          bangla: _bangla,
+          t: t,
+          onSave: _recordSale,
+          onUpdate: _updateSale,
+          onFindCustomer: BikritoDatabase.instance.getCustomerHistory,
+          onNavigate: _handleBottomNavigation,
+          initialOrder: order,
         ),
       ),
     );
@@ -300,6 +321,7 @@ class _BikritoAppState extends State<BikritoApp> {
     onNavigate: _handleBottomNavigation,
     onNewOrder: _openOrderPageForResult,
     onUpdateOrder: _updateSale,
+    onEditOrder: _openEditOrderPage,
   );
 
   Widget _buildProductsPage(BuildContext context) => ProductsScreen(

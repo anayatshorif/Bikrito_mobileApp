@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -13,15 +14,33 @@ class BikritoDatabase {
 
   static final BikritoDatabase instance = BikritoDatabase._();
   Database? _database;
+  bool _salesSchemaChecked = false;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
     final factory = await createDatabaseFactory();
     final dbPath = p.join(await factory.getDatabasesPath(), 'bikrito.db');
+    return _open(factory, dbPath);
+  }
+
+  /// Opens the database at [path]. Used by tests to exercise migrations
+  /// against a fixture database.
+  @visibleForTesting
+  Future<Database> debugOpenAt(String path) async =>
+      _open(await createDatabaseFactory(), path);
+
+  @visibleForTesting
+  Future<void> debugClose() async {
+    await _database?.close();
+    _database = null;
+    _salesSchemaChecked = false;
+  }
+
+  Future<Database> _open(DatabaseFactory factory, String dbPath) async {
     _database = await factory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 10,
+        version: 11,
         onCreate: (db, version) async {
           await db.execute('''
           CREATE TABLE shop_profile (
@@ -140,10 +159,24 @@ class BikritoDatabase {
               "UPDATE sales SET order_status = 'received' WHERE payment_method != 'cod'",
             );
           }
+          if (oldVersion < 11) {
+            // Some devices reached version 10 without the column (the migration
+            // above could be skipped when onCreate had already stamped the
+            // version). Repair the table so writes stop failing.
+            await _ensureSalesTables(db);
+          }
         },
       ),
     );
     return _database!;
+  }
+
+  /// The sales table must exist and match the current schema before any read
+  /// or write. Verified once per app run so hot paths stay cheap.
+  Future<void> _prepareSalesTables(DatabaseExecutor db) async {
+    if (_salesSchemaChecked) return;
+    await _ensureSalesTables(db);
+    _salesSchemaChecked = true;
   }
 
   Future<ShopProfile?> getProfile() async {
@@ -166,7 +199,7 @@ class BikritoDatabase {
 
   Future<Map<int, int>> getProductSaleCounts() async {
     final db = await database;
-    await _ensureSalesTables(db);
+    await _prepareSalesTables(db);
     final rows = await db.rawQuery('''
       SELECT product_id, SUM(quantity) as total_qty
       FROM sale_items
@@ -211,8 +244,8 @@ class BikritoDatabase {
 
   Future<int> createSale(SaleRecord sale) async {
     final db = await database;
+    await _prepareSalesTables(db);
     return db.transaction((txn) async {
-      await _ensureSalesTables(txn);
       final saleId = await txn.insert('sales', {
         'subtotal': sale.subtotal,
         'discount': sale.discount,
@@ -247,8 +280,8 @@ class BikritoDatabase {
     }
 
     final db = await database;
+    await _prepareSalesTables(db);
     await db.transaction((txn) async {
-      await _ensureSalesTables(txn);
       final updatedCount = await txn.update(
         'sales',
         {
@@ -287,7 +320,7 @@ class BikritoDatabase {
 
   Future<List<SaleRecord>> getSales() async {
     final db = await database;
-    await _ensureSalesTables(db);
+    await _prepareSalesTables(db);
     final sales = await db.query('sales', orderBy: 'created_at DESC, id DESC');
     final records = <SaleRecord>[];
     for (final sale in sales) {
@@ -332,7 +365,9 @@ class BikritoDatabase {
   }
 }
 
-Future<void> _ensureSalesColumn(
+/// Adds [columnName] to the sales table when it is missing and reports whether
+/// the column had to be created.
+Future<bool> _ensureSalesColumn(
   DatabaseExecutor db,
   String columnName,
   String columnDef,
@@ -346,9 +381,9 @@ Future<void> _ensureSalesColumn(
       break;
     }
   }
-  if (!exists) {
-    await db.execute('ALTER TABLE sales ADD COLUMN $columnName $columnDef');
-  }
+  if (exists) return false;
+  await db.execute('ALTER TABLE sales ADD COLUMN $columnName $columnDef');
+  return true;
 }
 
 Future<void> _ensureSalesTables(DatabaseExecutor db) async {
@@ -369,6 +404,25 @@ Future<void> _ensureSalesTables(DatabaseExecutor db) async {
       order_status TEXT NOT NULL DEFAULT 'pending'
     )
   ''');
+  // CREATE TABLE IF NOT EXISTS is a no-op on an existing table, so a database
+  // that predates a column keeps failing writes until it is added explicitly.
+  // Repair every column here so any write path heals an out-of-date schema.
+  await _ensureSalesColumn(db, 'buyer_address', "TEXT NOT NULL DEFAULT ''");
+  await _ensureSalesColumn(db, 'delivery_charge', 'REAL NOT NULL DEFAULT 0');
+  await _ensureSalesColumn(db, 'advance_paid', 'REAL NOT NULL DEFAULT 0');
+  await _ensureSalesColumn(db, 'cod_due', 'REAL NOT NULL DEFAULT 0');
+  final addedOrderStatus = await _ensureSalesColumn(
+    db,
+    'order_status',
+    "TEXT NOT NULL DEFAULT 'pending'",
+  );
+  if (addedOrderStatus) {
+    // Rows that predate the column default to pending, but every non-COD sale
+    // was already paid, so mark those received to keep them in the revenue.
+    await db.execute(
+      "UPDATE sales SET order_status = 'received' WHERE payment_method != 'cod'",
+    );
+  }
   await db.execute('''
     CREATE TABLE IF NOT EXISTS sale_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

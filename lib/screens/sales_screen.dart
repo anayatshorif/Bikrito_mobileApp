@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../bills/whatsapp_bill.dart';
 import '../bills/invoice_actions.dart';
+import '../bills/sale_export.dart';
 import '../models/sale_record.dart';
 import '../models/shop_product.dart';
 import '../models/shop_profile.dart';
@@ -1262,6 +1263,18 @@ class _SalesReportsScreenState extends State<SalesReportsScreen> {
   List<SaleRecord> get _filteredSales =>
       applySaleFilters(_sales, query: _searchQuery, filter: _dateFilter);
 
+  Future<void> _downloadSales() async {
+    // Exports every sale, not just the filtered list, so the date range picked
+    // in the sheet is the only thing that narrows the file.
+    await exportRecords(
+      context: context,
+      kind: ExportKind.sales,
+      records: _sales,
+      profile: widget.profile,
+      t: t,
+    );
+  }
+
   Future<void> _editSale(SaleRecord sale) async {
     final updatedSale = await widget.onEditSale(sale);
     if (!mounted || updatedSale == null) return;
@@ -1287,6 +1300,14 @@ class _SalesReportsScreenState extends State<SalesReportsScreen> {
           t('Sales reports', 'বিক্রির রিপোর্ট'),
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
+        actions: [
+          IconButton(
+            onPressed: _downloadSales,
+            tooltip: t('Download sales', 'বিক্রি ডাউনলোড'),
+            icon: const Icon(Icons.download_rounded),
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       bottomNavigationBar: BikritoBottomBar(
         selectedIndex: 4,

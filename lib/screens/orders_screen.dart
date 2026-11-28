@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../bills/invoice_actions.dart';
+import '../bills/sale_export.dart';
 import '../models/sale_record.dart';
 import '../models/shop_profile.dart';
 import '../orders/courier_details.dart';
@@ -70,6 +71,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
   List<SaleRecord> _withState(String state) =>
       _filteredOrders.where((order) => order.orderState == state).toList();
 
+  Future<void> _downloadOrders() async {
+    // Export every order regardless of the on-screen search, so a stray
+    // search term cannot silently narrow a download.
+    await exportRecords(
+      context: context,
+      kind: ExportKind.orders,
+      records: _orders,
+      profile: widget.profile,
+      t: t,
+    );
+  }
+
   Future<void> _createOrder() async {
     final order = await widget.onNewOrder();
     if (!mounted || order == null) return;
@@ -133,6 +146,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
             t('Orders', 'অর্ডার'),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
+          actions: [
+            IconButton(
+              onPressed: _downloadOrders,
+              tooltip: t('Download orders', 'অর্ডার ডাউনলোড'),
+              icon: const Icon(Icons.download_rounded),
+            ),
+            const SizedBox(width: 8),
+          ],
           bottom: TabBar(
             labelColor: _ordersRed,
             unselectedLabelColor: _ordersMuted,
